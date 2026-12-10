@@ -24,7 +24,7 @@ jobs:
       - name: Run Ruff lint
         run: ruff check app tests
       - name: Run Pytest with coverage
-        run: pytest --cov=app --cov-report=term-missing -m "not live_gemini"
+        run: pytest --cov=app --cov-report=term-missing -m "not live_gemini and not firestore_emulator"
 
   frontend:
     name: Frontend Typecheck, Lint, Tests & Build
@@ -47,5 +47,7 @@ jobs:
         run: npm run lint
       - name: Vitest + axe-core checks
         run: npm test
+      - name: Production dependency audit
+        run: npm audit --omit=dev
       - name: Production Vite build
         run: npm run build
