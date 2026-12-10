@@ -14,6 +14,7 @@ coverage.xml
 node_modules/
 frontend/dist/
 frontend/coverage/
+*.tsbuildinfo
 e2e/playwright-report/
 e2e/test-results/
 .vite/

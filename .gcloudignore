@@ -10,6 +10,7 @@ backend/coverage.xml
 frontend/node_modules/
 frontend/dist/
 frontend/coverage/
+*.tsbuildinfo
 e2e/
 __pycache__/
 *.py[cod]
