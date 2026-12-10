@@ -25,6 +25,7 @@ addopts = "-q --strict-markers"
 markers = [
     "live_gemini: optional integration smoke test requiring GEMINI_API_KEY",
     "firestore_emulator: optional integration test requiring FIRESTORE_EMULATOR_HOST",
+    "postgres: integration test requiring PostgreSQL",
 ]
 
 [tool.coverage.run]

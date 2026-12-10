@@ -6,9 +6,10 @@ This document maps all six PromptWars Hackathon evaluation criteria directly to 
 
 - **Modular Repository & Service Separation**:
   - Public vs owner projections: `backend/app/models/domain.py` (`to_public`, `to_owner`) and `backend/app/schemas/api.py`
-  - Repository interfaces & backends: `backend/app/repositories/base.py`, `memory.py`, `firestore.py`
+  - Repository interfaces & backends: `backend/app/repositories/base.py`, `memory.py`, `firestore.py`, `postgres.py` (plus SQLAlchemy 2.0 ORM & Alembic in `backend/app/db/` and `backend/alembic/`)
   - Services: `backend/app/services/{ai,matching,investigation,verification,detective,notifications,demo}/`
   - Dependency container: `backend/app/api/deps.py`
+  - Dual production deployments: Vercel + Render + PostgreSQL (`render.yaml`, `frontend/vercel.json`, `VERCEL_RENDER_DEPLOYMENT.md`) and Google Cloud Run + Firestore (`Dockerfile`, `DEPLOYMENT.md`)
 - **Strict Static Analysis**:
   - Backend: `ruff check app tests` (`All checks passed!`)
   - Frontend: `tsc --noEmit` (`0` errors) and `eslint .` (`0` errors, `0` warnings)
@@ -33,9 +34,9 @@ This document maps all six PromptWars Hackathon evaluation criteria directly to 
 
 ## 4. Testing
 
-- **Backend Suite**: `28 passed` (`91%` overall coverage; `firestore.py` `84%`), plus opt-in `live_gemini` and `firestore_emulator` smoke tests
+- **Backend Suite**: `34 passed` (`91%` overall coverage; `postgres.py` `86%`, `db/models.py` `100%`, `firestore.py` `84%`), verified against PostgreSQL 18 + Alembic (`upgrade head` -> `downgrade base` -> `upgrade head`), plus opt-in `live_gemini` and `firestore_emulator` smoke tests
 - **Frontend Suite**: `6 passed` in Vitest + RTL covering validation, upload errors, AI provider unavailable banners, filtering, claims/recovery, dialogs, and theme switching
-- **E2E Suite**: `2 passed` in Playwright Chromium covering two-session cross-user recovery and 9-route dark/light/mobile accessibility checks
+- **E2E Suite**: `2 passed` (`32.1s`) in Playwright Chromium covering two-session cross-user recovery and 9-route dark/light/mobile accessibility checks
 
 ## 5. Accessibility
 

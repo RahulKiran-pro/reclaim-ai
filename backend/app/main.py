@@ -39,7 +39,7 @@ def create_app(
     ai_provider: AIProvider | None = None,
 ) -> FastAPI:
     cfg = settings or get_settings()
-    configure_logging("INFO")
+    configure_logging(cfg.log_level)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -53,8 +53,12 @@ def create_app(
                 }
             },
         )
-        yield
-        logger.info("Shutting down Reclaim AI service")
+        try:
+            yield
+        finally:
+            if app.state.container.db_engine is not None:
+                await app.state.container.db_engine.dispose()
+            logger.info("Shutting down Reclaim AI service")
 
     app = FastAPI(
         title="Reclaim AI — Autonomous Multimodal Lost & Found Detective",
@@ -81,6 +85,37 @@ def create_app(
         req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:16]
         token = request_id_ctx.set(req_id)
         try:
+            path = request.url.path
+            content_length_hdr = request.headers.get("Content-Length")
+            if content_length_hdr and path.startswith("/api/"):
+                try:
+                    content_length = int(content_length_hdr)
+                except ValueError:
+                    content_length = -1
+                if content_length < 0:
+                    return JSONResponse(
+                        status_code=400,
+                        content={
+                            "error": "invalid_content_length",
+                            "message": "Invalid Content-Length header.",
+                            "request_id": req_id,
+                        },
+                    )
+                max_allowed = (
+                    cfg.max_upload_bytes * cfg.max_images_per_report + 1_048_576
+                    if path.startswith(("/api/v1/media", "/api/v1/analysis"))
+                    else cfg.max_json_body_bytes
+                )
+                if content_length > max_allowed:
+                    return JSONResponse(
+                        status_code=413,
+                        content={
+                            "error": "payload_too_large",
+                            "message": "Request payload exceeds maximum allowed size limit.",
+                            "request_id": req_id,
+                        },
+                    )
+
             response = await call_next(request)
         finally:
             request_id_ctx.reset(token)
@@ -100,6 +135,13 @@ def create_app(
             "base-uri 'self'; "
             "form-action 'self'"
         )
+        if request.url.path.startswith("/api/"):
+            if "Cache-Control" not in response.headers:
+                response.headers["Cache-Control"] = "private, no-store, max-age=0"
+                response.headers["Pragma"] = "no-cache"
+            vary = response.headers.get("Vary", "")
+            if "Cookie" not in vary:
+                response.headers["Vary"] = f"{vary}, Cookie".strip(", ")
         if cfg.app_env == "production":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response

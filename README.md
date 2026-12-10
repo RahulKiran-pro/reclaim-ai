@@ -40,18 +40,20 @@ Traditional lost-and-found workflows suffer from vague item descriptions, discon
 
 ```text
 RECLAIM-AI/
-├── frontend/                 # React 18 + TypeScript (strict) + Vite + Tailwind CSS v4 + TanStack Query + Recharts + Zod v4
-├── backend/                  # Python 3.12 + FastAPI + Pydantic v2 + google-genai + google-cloud-firestore + NumPy + Pillow
+├── frontend/                 # React 18 + TypeScript (strict) + Vite + Tailwind CSS v4 + TanStack Query + Recharts + Zod v4 + vercel.json
+├── backend/                  # Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2.0 + psycopg + Alembic + google-genai + Firestore
 ├── e2e/                      # Playwright Chromium + @axe-core/playwright (2-session recovery + 9-route dark/light/mobile A11y)
 ├── docs/EVALUATION.md        # Evidence mapping across all 6 hackathon criteria
 ├── scripts/                  # Dev, build, perf scale benchmark, matching evaluation, GCP setup, Cloud Run source deploy, Firestore indexes
-├── .github/workflows/ci.yml  # Backend & Frontend CI pipeline
+├── render.yaml               # Render Blueprint (Free PostgreSQL + Python Web Service with Alembic migrations)
+├── .github/workflows/ci.yml  # Backend, PostgreSQL migration/integration & Frontend CI pipeline
 ├── Dockerfile                # Multi-stage single container (compiled React SPA + FastAPI, non-root user)
 ├── .gcloudignore             # Excludes .venv, node_modules, .env, caches, credentials from Cloud Build uploads
 ├── ARCHITECTURE.md
 ├── SECURITY.md
 ├── TESTING.md
-└── DEPLOYMENT.md
+├── DEPLOYMENT.md             # Google Cloud Run + Firestore deployment guide
+└── VERCEL_RENDER_DEPLOYMENT.md # Vercel + Render + PostgreSQL deployment guide
 ```
 
 ---
@@ -104,14 +106,14 @@ All scores and rankings are calculated dynamically by the live matching pipeline
 
 ### Automated Checks
 
-- **Backend Ruff Lint (`ruff check app tests`)**: `All checks passed!`
-- **Backend Pytest (`pytest --cov=app --cov-report=term-missing -m "not live_gemini and not firestore_emulator"`)**: `28 passed, 2 deselected` (`live_gemini`, `firestore_emulator`), **91%** total backend code coverage (`firestore.py` **84%** via mock AsyncClient + real `@async_transactional`).
+- **Backend Ruff Lint (`ruff check app tests alembic`)**: `All checks passed!`
+- **Backend Pytest + PostgreSQL (`pytest --cov=app --cov-report=term-missing -m "not live_gemini and not firestore_emulator"`)**: `34 passed, 2 deselected` (`live_gemini`, `firestore_emulator`), **91%** total backend code coverage (`postgres.py` **86%**, `db/models.py` **100%**, `firestore.py` **84%**), verified against PostgreSQL 18 + Alembic (`upgrade head` -> `downgrade base` -> `upgrade head`).
 - **Frontend TypeScript (`npm run typecheck`)**: `0` errors.
 - **Frontend ESLint + jsx-a11y (`npm run lint`)**: `0` errors, `0` warnings.
 - **Frontend Production Audit (`npm audit --omit=dev`)**: `0` vulnerabilities.
 - **Frontend Vitest (`npm test`)**: `6 passed (6)`.
-- **Frontend Production Build (`npm run build`)**: Built cleanly in `3.01s`.
-- **Playwright E2E + Chromium `@axe-core/playwright` (`npx playwright test`)**: `2 passed` (`30.2s`), covering two-session cross-user recovery plus **0 critical/serious WCAG AA violations** across all 9 routes in Dark, Light, and Mobile (`390x844`) viewports.
+- **Frontend Production Build (`npm run build`)**: Built cleanly in `4.45s`.
+- **Playwright E2E + Chromium `@axe-core/playwright` (`npx playwright test`)**: `2 passed` (`32.1s`), covering two-session cross-user recovery plus **0 critical/serious WCAG AA violations** across all 9 routes in Dark, Light, and Mobile (`390x844`) viewports.
 
 ### Synthetic Matching Evaluation (`scripts/evaluate_matching.py`)
 
@@ -128,9 +130,17 @@ Measured on `4` labeled synthetic queries (`12` total query-candidate pairs acro
 
 ---
 
-## Cloud Run Deployment (Google Cloud Shell)
+## Production Deployments
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for exact copy-paste Google Cloud Shell commands using `gcloud run deploy reclaim-ai --source .`.
+Reclaim AI supports two production deployment topologies (plus `memory` strictly for local development & testing):
+
+1. **Vercel + Render + PostgreSQL** (`STORAGE_BACKEND=postgres`):
+   - Frontend hosted on **Vercel** (`frontend/vercel.json`) with same-origin `/api/:path*` proxy rewrites before SPA fallback, forwarding cookies, CSRF headers, and image uploads cleanly while disabling shared caching on `/api/*`.
+   - Backend hosted on **Render Web Service** (`render.yaml`, `alembic upgrade head && uvicorn app.main:app ...`) backed by **Render PostgreSQL** via SQLAlchemy 2.0, `psycopg`, and Alembic migrations.
+   - See [VERCEL_RENDER_DEPLOYMENT.md](VERCEL_RENDER_DEPLOYMENT.md) for full setup, migration, and troubleshooting instructions.
+2. **Google Cloud Run + Firestore** (`STORAGE_BACKEND=firestore`):
+   - Single non-root container (`Dockerfile`) serving the compiled React SPA and FastAPI API with Google Cloud Firestore persistence.
+   - See [DEPLOYMENT.md](DEPLOYMENT.md) for exact copy-paste Google Cloud Shell commands using `gcloud run deploy reclaim-ai --source .`.
 
 ---
 

@@ -15,6 +15,7 @@ _REDACT_KEYS = frozenset(
         "api_key",
         "gemini_api_key",
         "session_secret",
+        "database_url",
         "secret",
         "password",
         "answer",
@@ -30,7 +31,9 @@ _REDACT_KEYS = frozenset(
     }
 )
 
-_SECRET_PATTERN = re.compile(r"(AIza[0-9A-Za-z_-]{20,}|scrypt\$[^\s\"']+)")
+_SECRET_PATTERN = re.compile(
+    r"(AIza[0-9A-Za-z_-]{20,}|scrypt\$[^\s\"']+|postgres(?:ql)?(?:\+\w+)?://[^:\s/]+:[^@\s]+@)"
+)
 
 
 def redact_value(value: Any) -> Any:

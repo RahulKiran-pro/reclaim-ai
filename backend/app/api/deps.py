@@ -5,15 +5,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import Depends, Header, Request
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.core.rate_limit import RateLimiter
 from app.core.security import verify_signed_session_token
+from app.db.session import create_db_engine, create_session_factory
 from app.models.domain import SessionRecord
 from app.repositories.base import RepositoryRegistry
 from app.repositories.firestore import create_firestore_repositories
 from app.repositories.memory import create_memory_repositories
+from app.repositories.postgres import create_postgres_repositories
 from app.services.ai.base import AIProvider
 from app.services.ai.fallback_provider import FallbackAIProvider
 from app.services.ai.gemini_provider import GeminiAIProvider
@@ -42,6 +45,7 @@ class AppContainer:
     claim_service: ClaimVerificationService
     detective_service: ReclaimDetectiveService
     demo_seeder: DemoSeederService
+    db_engine: AsyncEngine | None = None
 
 
 def build_container(
@@ -49,11 +53,25 @@ def build_container(
     *,
     repos: RepositoryRegistry | None = None,
     ai_provider: AIProvider | None = None,
+    db_engine: AsyncEngine | None = None,
 ) -> AppContainer:
     cfg = settings or get_settings()
+    engine = db_engine
     if repos is None:
         if cfg.storage_backend == "firestore":
             repos = create_firestore_repositories(cfg.google_cloud_project, cfg.firestore_database)
+        elif cfg.storage_backend == "postgres":
+            if not cfg.database_url.strip():
+                raise RuntimeError("DATABASE_URL must be configured when STORAGE_BACKEND=postgres.")
+            engine = create_db_engine(
+                cfg.database_url,
+                pool_size=cfg.db_pool_size,
+                max_overflow=cfg.db_max_overflow,
+                pool_recycle=cfg.db_pool_recycle,
+                echo=cfg.db_echo,
+            )
+            session_factory = create_session_factory(engine)
+            repos, engine = create_postgres_repositories(engine, session_factory)
         else:
             if cfg.app_env == "production":
                 raise RuntimeError("Memory storage backend is prohibited in production.")
@@ -99,6 +117,7 @@ def build_container(
         claim_service=claim_service,
         detective_service=detective_service,
         demo_seeder=demo_seeder,
+        db_engine=engine,
     )
 
 

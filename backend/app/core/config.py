@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "test", "production"] = "development"
     port: int = Field(default=8080, ge=1, le=65535)
+    log_level: str = "INFO"
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
@@ -30,11 +31,17 @@ class Settings(BaseSettings):
 
     google_cloud_project: str = ""
     firestore_database: str = "(default)"
-    storage_backend: Literal["memory", "firestore"] = "memory"
+    database_url: str = ""
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=5, ge=0, le=50)
+    db_pool_recycle: int = Field(default=1800, ge=60, le=86400)
+    db_echo: bool = False
+    storage_backend: Literal["memory", "firestore", "postgres"] = "memory"
 
     max_upload_mb: int = Field(default=5, ge=1, le=20)
     max_images_per_report: int = Field(default=3, ge=1, le=5)
     max_image_pixels: int = Field(default=25_000_000, ge=100_000)
+    max_json_body_bytes: int = Field(default=1_048_576, ge=65_536)
     ai_timeout_seconds: int = Field(default=30, ge=3, le=120)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
 
@@ -87,12 +94,15 @@ class Settings(BaseSettings):
             raise ValueError(f"Matching weights must sum to 1.0, got {total_weight:.4f}")
 
         if self.app_env == "production":
-            if self.storage_backend != "firestore":
+            if self.storage_backend not in ("firestore", "postgres"):
                 raise ValueError(
-                    "Production requires STORAGE_BACKEND=firestore; silent in-memory fallback is prohibited."
+                    "Production requires STORAGE_BACKEND=postgres or STORAGE_BACKEND=firestore; "
+                    "silent in-memory fallback is prohibited."
                 )
-            if not self.google_cloud_project.strip():
-                raise ValueError("GOOGLE_CLOUD_PROJECT must be set in production.")
+            if self.storage_backend == "firestore" and not self.google_cloud_project.strip():
+                raise ValueError("GOOGLE_CLOUD_PROJECT must be set in production when STORAGE_BACKEND=firestore.")
+            if self.storage_backend == "postgres" and not self.database_url.strip():
+                raise ValueError("DATABASE_URL must be set in production when STORAGE_BACKEND=postgres.")
             if (
                 not self.session_secret
                 or self.session_secret.startswith("dev-insecure")
@@ -102,6 +112,8 @@ class Settings(BaseSettings):
                 raise ValueError("SESSION_SECRET must be a strong random secret (>=32 chars) in production.")
             if "*" in self.cors_origin_list:
                 raise ValueError("Wildcard CORS origins are prohibited in production.")
+            if self.cookie_secure is False:
+                raise ValueError("COOKIE_SECURE cannot be disabled in production.")
         return self
 
 
