@@ -1,0 +1,36 @@
+[project]
+name = "reclaim-ai-backend"
+version = "1.0.0"
+requires-python = ">=3.12"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "SIM", "RUF"]
+ignore = [
+    "S101", # allow assert in tests (also overridden per-file)
+    "B008", # allow FastAPI Depends() in function defaults
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q --strict-markers"
+markers = [
+    "live_gemini: optional integration smoke test requiring GEMINI_API_KEY",
+    "firestore_emulator: optional integration test requiring FIRESTORE_EMULATOR_HOST",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/__init__.py", "app/*/__init__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
