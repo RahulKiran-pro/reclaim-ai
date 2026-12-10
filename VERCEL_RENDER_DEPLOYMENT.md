@@ -46,7 +46,7 @@ The repository includes a complete Blueprint at [render.yaml](render.yaml) that 
 
 ## 3. Option B — Manual Render PostgreSQL & Web Service Setup
 
-### Step 3.1: Create Render PostgreSQL
+### Step 3.1: Database Option 1 — Render PostgreSQL (Free)
 
 1. In Render Dashboard: **New + -> PostgreSQL**.
 2. Settings:
@@ -56,6 +56,17 @@ The repository includes a complete Blueprint at [render.yaml](render.yaml) that 
    - **Region**: Same region as your Web Service (e.g., `Oregon (US West)`).
    - **Instance Type**: `Free` (`$0/month`).
 3. After provisioning, copy the **Internal Database URL** (starts with `postgres://...` or `postgresql://...`). Use the **Internal** URL for the Render Web Service so traffic stays on Render's private network.
+
+### Step 3.1b: Database Option 2 — Supabase PostgreSQL (Free, No 90-Day Expiry)
+
+1. In Supabase Dashboard, create a project in the region closest to your Render Web Service (e.g. `us-west-1` for Oregon).
+2. Click **Connect** -> **Connection String** -> **URI** and switch **Method** to **Session pooler** (port `5432`).
+   - **Important**: Render Web Services connect over outbound **IPv4**, while Supabase's *Direct connection* (`db.<ref>.supabase.co`) is IPv6-only by default. Also avoid *Transaction pooler* (`:6543`), which interferes with Alembic and `psycopg` prepared statements. Always use **Session pooler** (`:5432`).
+3. Append `?sslmode=require` to the URI:
+   ```text
+   postgresql://postgres.<project-ref>:<your-db-password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
+   ```
+4. Migration `0002_enable_rls_defense_in_depth` automatically enables Row Level Security on all `public` tables and revokes `anon`/`authenticated` Data API privileges so private fields remain isolated from PostgREST.
 
 ### Step 3.2: Create Render Web Service
 
